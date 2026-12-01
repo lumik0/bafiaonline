@@ -37,7 +37,13 @@ export interface KickVote {
 /** состав игры: сколько игроков, какие роли были включены в комнате и сколько каких раздано */
 export interface RoleComposition { room: string, players: number, enabled: number[], counts: Record<number, number> }
 
-export class RoomSession extends Events<{ change: () => void, ended: (reason: EndReason) => void, over: () => void, notice: (text: string) => void, roles: (composition: RoleComposition) => void }> {
+/** пакеты самой комнаты: по ним сторож понимает, что подписка жива */
+const ROOM_PACKETS = new Set<string>(["timer", "gameDayTime", "gameStatus", "playersStat", "userData", "chatMessage", "roomStatistics", "playerJoined", "playerLeft", "chatUsers", "knownRoles", "rolesRevealed", "kickVoteTimer"]);
+/** через сколько мс тишины комнаты в игре садимся за стол заново и как часто повторяем, пока тишина не пройдёт */
+const REVIVE_AFTER = 6000;
+const REVIVE_EVERY = 12_000;
+
+export class RoomSession extends Events<{ change: () => void, revived: () => void, ended: (reason: EndReason) => void, over: () => void, notice: (text: string) => void, roles: (composition: RoleComposition) => void }> {
   readonly state: RoomState;
   kickVote?: KickVote;
   /** чёрный список: кого уже пытались выгнать, очередь, таймер между голосованиями и последний, кого отправили */
@@ -47,6 +53,9 @@ export class RoomSession extends Events<{ change: () => void, ended: (reason: En
   /** когда сервер последний раз присылал таймер: если пакеты пропали, считаем секунды сами */
   private lastTimerAt = 0;
   private tick?: ReturnType<typeof setInterval>;
+  /** когда пришёл последний пакет самой комнаты (таймер, статус, чат, состав); другие пакеты (друзья, чат, список комнат) не считаются */
+  private lastActivityAt = Date.now();
+  private lastRevive = 0;
   private lastAutoKick?: string;
   /** номер голосования: растёт с каждым новым, чтобы окно открывалось на каждое, даже если конец прежнего потерялся */
   kickVoteSerial = 0;
@@ -117,13 +126,30 @@ export class RoomSession extends Events<{ change: () => void, ended: (reason: En
     this.handle = client.on("message", message => this.receive(message));
 
     if(first) this.receive(first);
+    this.lastActivityAt = Date.now();
     if(!this.replay) this.tick = setInterval(() => {
+      this.watch();
       // без связи таймер не крутим: иначе комната выглядит живой, хотя сервер уже убрал игрока
       if(this.left || this.state.timer <= 0 || Date.now() - this.lastTimerAt < 1800 || (client.connection && client.connection.state != "open")) return;
       this.state.setTimer(this.state.timer - 1);
     }, 1000);
     // игрока создаём после входа: сервер тогда присылает состояние комнаты
     client.trySend("createPlayer", { roomId: this.roomId, modelType: this.state.settings.modelType });
+  }
+
+  /** когда комната последний раз что-то присылала: по этому видно, что подписка на неё умерла, даже если сокет открыт и другие пакеты идут */
+  get activityAt() { return this.lastActivityAt; }
+
+  /**
+   * сторож подписки: в игре сервер шлёт таймер каждую секунду. Если пакеты комнаты замолчали, а сокет открыт, подписку потеряли
+   * (в списке комнат всё работает, потому что он шлёт свои пакеты): садимся за стол заново на том же соединении, как при выходе и входе
+   */
+  watch(now = Date.now()) {
+    if(this.replay || this.left || this.state.status != 3 || (this.deps.client.connection && this.deps.client.connection.state != "open")) return;
+    if(now - this.lastActivityAt < REVIVE_AFTER || now - this.lastRevive < REVIVE_EVERY) return;
+    this.lastRevive = now;
+    this.deps.client.trySend("createPlayer", { roomId: this.roomId, modelType: this.state.settings.modelType });
+    this.emit("revived");
   }
 
   /** связь вернулась: сервер забыл игрока, садимся за стол заново (как официальное приложение) */
@@ -137,6 +163,7 @@ export class RoomSession extends Events<{ change: () => void, ended: (reason: En
 
   private receive(message: ServerMessage) {
     const { state } = this;
+    if(ROOM_PACKETS.has(message.name)) this.lastActivityAt = Date.now();
     switch(message.name) {
       case "roomStatistics": return this.statistics(message.data.statistics);
       case "chatMessage": return this.addMessage(message.data.message, (message.raw as { m?: unknown }).m);

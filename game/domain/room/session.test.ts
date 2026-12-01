@@ -44,6 +44,43 @@ describe("RoomSession: роли", () => {
 });
 
 describe("RoomSession: связь и отказы", () => {
+  test("сторож: пока в игре комната молчит при открытом сокете, садимся за стол заново; пакеты комнаты и чужие пакеты по-разному считаются живыми", async() => {
+    const { network, session, first } = await setup();
+    session.start(first);
+    network.last.receive({ ty: "rst", rst: { gs: { s: 3, t: 5, d: 0 }, pls: roster(3), pd: [{ puo: "p1", a: true }] } });
+    const sent = () => network.last.sent.filter(packet => packet.ty == "cp").length;
+    network.last.sent.length = 0;
+    const base = session.activityAt;
+
+    session.watch(base + 3000);                       // рано
+    expect(sent()).toBe(0);
+    network.last.receive({ ty: "ms", ms: [] });        // чужой пакет (не комнаты) тишину не прерывает
+    session.watch(base + 7000);
+    expect(sent()).toBe(1);
+    session.watch(base + 9000);                       // повтор не чаще, чем раз в 12 секунд
+    expect(sent()).toBe(1);
+    session.watch(base + 20_000);
+    expect(sent()).toBe(2);
+
+    network.last.receive({ ty: "t", t: 4 });           // заговорила сама комната
+    session.watch(session.activityAt + 3000);
+    expect(sent()).toBe(2);
+  });
+
+  test("сторож молчит вне игры, в просмотре и после выхода", async() => {
+    const { network, session, first } = await setup();
+    session.start(first);
+    network.last.sent.length = 0;
+    session.watch(Date.now() + 60_000);               // регистрация, игры нет
+    expect(network.last.sent).toEqual([]);
+    network.last.receive({ ty: "rst", rst: { gs: { s: 3, t: 5, d: 0 }, pls: roster(3), pd: [{ puo: "p1", a: true }] } });
+    network.last.sent.length = 0;
+    session.leave();
+    network.last.sent.length = 0;
+    session.watch(Date.now() + 60_000);
+    expect(network.last.sent).toEqual([]);
+  });
+
   test("rejoin заново создаёт игрока в комнате, но не после конца игры и не после выхода", async() => {
     const { network, session, first } = await setup();
     session.start(first);

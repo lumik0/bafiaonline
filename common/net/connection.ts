@@ -4,7 +4,7 @@ import Events from "../utils/emitter";
 export interface SocketLike {
   onopen: (() => void) | null
   onmessage: ((event: { data: unknown }) => void) | null
-  onclose: (() => void) | null
+  onclose: ((event?: { code?: number, reason?: string }) => void) | null
   onerror: ((error: unknown) => void) | null
   send(data: string): void
   close(): void
@@ -43,6 +43,9 @@ export class ConnectionError extends Error {
 
 export class Connection extends Events<ConnectionEvents> {
   state: ConnectionState = "idle";
+  /** чем кончилось последнее соединение: код и причина закрытия (если браузер их дал), сколько оно прожило; нужно для журнала */
+  lastClose?: { code?: number, reason?: string, aliveMs: number, at: number }
+  private openedAt = 0;
 
   private socket?: SocketLike;
   private attempt = 0;
@@ -84,6 +87,7 @@ export class Connection extends Events<ConnectionEvents> {
     const socket = this.socket;
     this.socket = undefined;
     this.state = "closed";
+    this.lastClose = undefined;
     if(socket) {
       detach(socket);
       socket.close();
@@ -122,16 +126,18 @@ export class Connection extends Events<ConnectionEvents> {
       this.failed = 0;
       this.preferred = this.current;
       this.state = "open";
+      this.openedAt = Date.now();
       this.emit("open");
     };
     socket.onmessage = event => {
       if(typeof event.data == "string") this.emit("message", event.data);
     };
     socket.onerror = error => this.emit("error", error);
-    socket.onclose = () => {
+    socket.onclose = event => {
       clearTimeout(timer);
       if(this.socket !== socket) return;
       detach(socket);
+      if(this.state == "open") this.lastClose = { code: event?.code, reason: event?.reason || undefined, aliveMs: Date.now() - this.openedAt, at: Date.now() };
       if(this.state == "connecting") this.failed++;
       this.socket = undefined;
       this.state = "closed";

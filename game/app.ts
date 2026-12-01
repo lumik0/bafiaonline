@@ -46,6 +46,8 @@ import { joinProblems, RoomsList } from "./domain/rooms/rooms";
 import { DocumentStore } from "./domain/store";
 import { ProfileService, usernameProblems } from "./domain/profile";
 import { SexBook } from "./domain/sex-book";
+import { NetJournal, type NetReportKind } from "./domain/net-journal";
+import { detectPlatform } from "./domain/platform";
 import { SettingsStore } from "./domain/settings";
 import { User } from "./domain/user";
 import type { Routes } from "./routes";
@@ -224,6 +226,16 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
 
   // пакет известного типа не подошёл к схеме: в журнале остаётся целиком, чтобы схему можно было поправить
   client.on("malformed", (text, error) => log("warn", "ПАКЕТ НЕ ПОДОШЁЛ", String(error), text.slice(0, 3000)));
+  // почему рвётся связь: код закрытия и сколько прожило соединение (видно в журнале, его можно приложить к обращению)
+  const journal = new NetJournal();
+  client.on("open", () => journal.add("сокет открыт"));
+  client.on("close", willReconnect => {
+    const info = client.connection.lastClose;
+    journal.add(`сокет закрыт: ${info ? `код ${info.code ?? "?"}, прожил ${Math.round(info.aliveMs / 1000)} с` : "сброс по тишине или не успел открыться"}${willReconnect ? "" : ", насовсем"}`);
+    log("warn", "СОЕДИНЕНИЕ ЗАКРЫТО", willReconnect ? "переподключаюсь" : "насовсем", info ? `код ${info.code ?? "?"}${info.reason ? " (" + info.reason + ")" : ""}, прожило ${Math.round(info.aliveMs / 1000)} с` : "без события закрытия (сброс по тишине или не успело открыться)");
+    // частые обрывы подряд - отдельный отчёт на сервер Бафии
+    if(journal.recent("сокет закрыт", 5 * 60_000) >= 3) void reportNet("closes", "Частые обрывы связи: 3 и больше за 5 минут");
+  });
   client.on("traffic", ({ direction, name, data }) => log("info", direction == "in" ? "←" : "→", name, data));
 
   /** новому аккаунту ник нужен, чтобы играть: спрашиваем, пока сервер не примет */
@@ -419,12 +431,46 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
   document.addEventListener("visibilitychange", () => { if(document.visibilityState == "hidden") void ctx.bafia.flushUsage(); });
   nav.on("change", transition => { badgeTip.stop(); ctx.bafia.track("screen:" + transition.to.name); if(transition.to.name == "menu") void alerts.poll(); });
 
+  // отчёт о связи на сервер Бафии (без согласия: ни ников, ни сообщений, только события сокета): не больше трёх за запуск, каждого вида - не чаще раза в 10 минут
+  const sentReports = new Map<NetReportKind, number>();
+  let reportsLeft = 3;
+  const reportNet = async(kind: NetReportKind, description: string) => {
+    const last = sentReports.get(kind) ?? 0;
+    if(reportsLeft <= 0 || Date.now() - last < 10 * 60_000) return;
+    reportsLeft--;
+    sentReports.set(kind, Date.now());
+    await ctx.bafia.reportCrash(journal.report(kind, { description, version: versionNumber, platform: detectPlatform(), screen: nav.top?.name ?? "unknown" })).catch(() => false);
+  };
+  // сторож комнаты сработал: через 10 секунд смотрим, ожила ли комната, и сообщаем
+  const watched = new WeakSet<RoomSession>();
+  nav.on("change", transition => {
+    const session = transition.to.name == "room" ? (transition.to.params as { session?: RoomSession }).session : undefined;
+    if(!session || session.replay || watched.has(session)) return;
+    watched.add(session);
+    session.on("revived", () => {
+      const at = Date.now();
+      journal.add("комната молчит 6 с: сел за стол заново");
+      setTimeout(() => {
+        const alive = session.activityAt > at;
+        journal.add(alive ? "комната ожила после повторного входа" : "комната всё ещё молчит после повторного входа");
+        void reportNet("room", alive ? "Комната замолчала, повторный вход помог" : "Комната замолчала, повторный вход не помог");
+      }, 10_000);
+    });
+  });
+
   // связь пропала, интернета нет, сервер молчит - игрок должен это видеть, а не смотреть на замерший таймер
   const monitor = new ConnectionMonitor({
     client, notifier: host.notifications, network: window,
     // соединение «живое», а сервер игры молчит: сообщаем серверу Бафии, он предупредит остальных, чтобы не ждали зря
-    onStall: stalled => ctx.bafia.reportOfficial(!stalled),
+    onStall: stalled => {
+      ctx.bafia.reportOfficial(!stalled);
+      journal.add(stalled ? "тишина: данных нет, переподключаюсь" : "данные снова идут");
+      if(stalled && nav.top?.name == "room") void reportNet("room", "Комната замолчала при открытом соединении");
+    },
     reconnect: () => client.connection.reset(),
+    // сторожу комнаты хватает 6 секунд, чтобы сесть за стол заново на том же соединении; потом полное переподключение
+    staleAfter: 14_000,
+    gameActivity: () => { const session = nav.top?.name == "room" ? (nav.top.params as { session?: RoomSession }).session : undefined; return session && !session.replay ? session.activityAt : undefined; },
     // вне игры пинг - запрос своего профиля: ответ придёт, только если связь жива
     ping: () => { if(client.session && user.playerObjectId) client.send("getUserProfile", { playerObjectId: user.playerObjectId }); },
     inGame: () => {

@@ -6,6 +6,8 @@ export interface MonitorDeps {
   notifier: Notifier
   /** идёт ли игра в комнате: тогда сервер шлёт таймер каждую секунду, и тишина значит обрыв */
   inGame: () => boolean
+  /** когда комната последний раз присылала свои пакеты (мс): в игре тишину считаем по ним, а не по любым пакетам, иначе замерший таймер при живом списке комнат не заметить */
+  gameActivity?: () => number | undefined
   /** сеть устройства: события `online`/`offline` и `navigator.onLine` */
   network?: EventTarget
   now?: () => number
@@ -42,6 +44,7 @@ export class ConnectionMonitor {
   private stale = false;
   private attempts = 0;
   private lastMessage: number;
+  private openedAt = 0;
   private lastReconnect = -Infinity;
   private reconnects = 0;
   private quiet = false;
@@ -64,7 +67,7 @@ export class ConnectionMonitor {
         this.wasOpen = true;
         this.attempts = 0;
         this.pinged = false;
-        this.lastMessage = this.now();
+        this.lastMessage = this.openedAt = this.now();
         if(this.down || this.stale) this.recovered();
       }),
       client.on("close", willReconnect => {
@@ -82,7 +85,8 @@ export class ConnectionMonitor {
         this.lastMessage = this.now();
         this.pinged = false;
         this.reconnects = 0;
-        if(this.stale) this.recovered();
+        // в игре «связь вернулась», только когда заговорила сама комната: см. check()
+        if(this.stale && (!this.deps.gameActivity || !this.deps.inGame())) this.recovered();
       })
     );
 
@@ -119,7 +123,12 @@ export class ConnectionMonitor {
     if(this.down || client.connection.state != "open") return;
     const now = this.now();
     if(inGame()) {
-      if(now - this.lastMessage < staleAfter) return;
+      // тишина комнаты, а не вообще любых пакетов; после нового соединения отсчёт идёт от его открытия
+      const quiet = now - (this.deps.gameActivity ? Math.max(this.deps.gameActivity() ?? 0, this.openedAt) : this.lastMessage);
+      if(quiet < staleAfter) {
+        if(this.stale && this.deps.gameActivity) this.recovered();
+        return;
+      }
     } else {
       // вне игры тишина - это норма, поэтому сначала спрашиваем сервер и ждём ответ
       if(!ping || now - this.lastMessage < pingAfter) return;
