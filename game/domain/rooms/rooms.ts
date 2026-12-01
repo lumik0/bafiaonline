@@ -40,6 +40,8 @@ export function toJoinResult(message: ServerMessage): JoinResult {
 /** список комнат: приходит целиком, потом дополняется событиями */
 export class RoomsList extends Events<{ change: () => void }> {
   private byId = new Map<string, RoomItem>();
+  /** когда пришла комната, созданная только что (событие «добавлена»); комнаты из полного списка сюда не попадают */
+  private createdAt = new Map<string, number>();
   private handles: Handle[] = [];
   loaded = false;
   /**
@@ -58,21 +60,42 @@ export class RoomsList extends Events<{ change: () => void }> {
   /** комната из списка (после закрытия экрана список остаётся в памяти) */
   get(id: string): RoomItem | undefined { return this.byId.get(id); }
 
+  /** комнату создали только что (пришла событием или появилась в обновлённом списке): карточка «появляется» анимацией; при обычных обновлениях (игроки, статус) карточки не мигают */
+  isFresh(id: string, now = Date.now(), ms = 500): boolean {
+    const at = this.createdAt.get(id);
+    return at !== undefined && now - at < ms;
+  }
+
   open() {
     this.loaded = false;
+    this.createdAt.clear();
     const update = (change: () => void) => { change(); this.emit("change"); };
     this.handles.push(
       this.client.on("rooms", data => update(() => {
+        // сервер может присылать список заново при изменениях: новой считаем комнату, которой не было в прошлом списке (первый список после открытия - нет)
+        const known = new Set(this.byId.keys()), wasLoaded = this.loaded;
         this.byId.clear();
         for(const info of data.rooms) {
           const room = toRoom(info);
           if(room) this.byId.set(room.id, room);
         }
         this.loaded = true;
+        if(wasLoaded) {
+          const now = Date.now();
+          for(const id of this.byId.keys()) if(!known.has(id)) this.createdAt.set(id, now);
+        }
+        for(const [id, at] of this.createdAt) if(!this.byId.has(id) || Date.now() - at > 60_000) this.createdAt.delete(id);
       })),
       this.client.on("roomAdded", data => update(() => {
         const room = toRoom(data.room);
-        if(room) this.byId.set(room.id, room);
+        if(!room) return;
+        // новая, а не уже известная: обновление известной комнаты анимацию не запускает
+        if(!this.byId.has(room.id) && this.loaded) {
+          const now = Date.now();
+          for(const [id, at] of this.createdAt) if(now - at > 60_000) this.createdAt.delete(id);
+          this.createdAt.set(room.id, now);
+        }
+        this.byId.set(room.id, room);
       })),
       this.client.on("roomRemoved", data => update(() => { this.byId.delete(data.roomId); })),
       this.client.on("roomPlayersChanged", data => update(() => {

@@ -7,9 +7,11 @@ import type { GameContext } from "../context";
 const ROLE_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 /** карточка комнаты: уровень, название, статус, роли, игроки; нажатие - вход */
-export function RoomCard({ ctx, room, open, menu, players }: {
+export function RoomCard({ ctx, room, open, menu, players, fresh = false }: {
 	ctx: GameContext, room: RoomItem, open: () => void,
-	menu?: (event: Event) => void, players?: () => void
+	menu?: (event: Event) => void, players?: () => void,
+	/** комнату только что создали: карточка появляется с анимацией (при обычных обновлениях списка анимации нет) */
+	fresh?: boolean
 }) @{
 	const images = fromEvents(ctx.assets, "change", () => ({
 		roles: Object.fromEntries(ROLE_IDS.map(id => [id, ctx.assets.url(`textures/roles/${id}.png`)])) as Record<number, string>,
@@ -22,7 +24,8 @@ export function RoomCard({ ctx, room, open, menu, players }: {
 
 	<>
 		<style>
-			.room { width: 100%; box-sizing: border-box; align-self: stretch; padding: 8px 10px; border-radius: 10px; background: var(--surface); color: var(--text-dark); cursor: pointer; animation: appear .3s ease; transition: background .15s; text-align: left; }
+			.room { width: 100%; box-sizing: border-box; align-self: stretch; padding: 8px 10px; border-radius: 10px; background: var(--surface); color: var(--text-dark); cursor: pointer; transition: background .15s; text-align: left; }
+			.room.fresh { animation: appear .3s ease; }
 			@media (hover: hover) { .room:hover { filter: brightness(1.08); } }
 			.room.playing { background: rgba(137, 242, 165, .45); }
 			.room.invited { background: rgba(160, 140, 210, .5); }
@@ -43,7 +46,7 @@ export function RoomCard({ ctx, room, open, menu, players }: {
 			@keyframes appear { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 		</style>
 		<div
-			class={"room" + (room.myStatus == 0 ? " playing" : room.myStatus == 1 ? " killed" : room.inviter ? " invited" : "")}
+			class={"room" + (room.myStatus == 0 ? " playing" : room.myStatus == 1 ? " killed" : room.inviter ? " invited" : "") + (fresh ? " fresh" : "")}
 			onClick={open}
 			onContextMenu={(event) => { if(!menu) return; event.preventDefault(); if((event as PointerEvent).pointerType != "touch") menu(event); }}
 			onPointerDown={(event) => { if(menu) press.down(event, () => menu(event)); }}

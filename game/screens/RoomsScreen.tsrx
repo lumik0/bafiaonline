@@ -163,7 +163,7 @@ export function RoomsScreen({ ctx }: { ctx: GameContext }) @{
 					<div class="empty">{"Загрузка…"}</div>
 				} @else {
 					@for (const room of visible()) {
-						<RoomCard ctx={ctx} room={room} open={() => void enterRoom(ctx, room.id, room.hasPassword)} menu={(event: Event) => void showMenu(room, event)} players={() => showPlayers(room)} />
+						<RoomCard ctx={ctx} room={room} fresh={list.isFresh(room.id)} open={() => void enterRoom(ctx, room.id, room.hasPassword)} menu={(event: Event) => void showMenu(room, event)} players={() => showPlayers(room)} />
 					} @empty {
 						<div class="empty">{rooms().length ? "Нет комнат под твой запрос" : "Пока нет комнат"}</div>
 					}

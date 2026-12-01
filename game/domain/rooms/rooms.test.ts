@@ -137,6 +137,33 @@ async function setup(retryAfter?: number) {
 }
 
 describe("RoomsList", () => {
+  test("анимация карточки только у только что созданной комнаты: первый список, смена игроков и повтор известной комнаты её не запускают, а новая в событии или в обновлённом списке запускает", async() => {
+    const { network, list } = await setup();
+    list.open();
+    network.last.receive({ ty: "rs", rs: [{ o: "a", tt: "Первая", mnl: 5, pn: 3, s: 0 }] });
+    expect(list.isFresh("a")).toBe(false);                                           // комната из первого списка
+
+    network.last.receive({ ty: "add", rr: { o: "c", tt: "Новая", mnl: 1, s: 0 } });
+    expect(list.isFresh("c")).toBe(true);                                            // только что создана
+    expect(list.isFresh("c", Date.now() + 5000)).toBe(false);                        // позже - как обычная
+
+    network.last.receive({ ty: "add", rr: { o: "a", tt: "Первая", mnl: 5, s: 0 } });   // сервер повторил известную
+    expect(list.isFresh("a")).toBe(false);
+    network.last.receive({ ty: "rps", rps: { ro: "a", pn: 4 } });                    // сменилось число игроков
+    expect(list.isFresh("a")).toBe(false);
+
+    // сервер прислал список заново: новая комната в нём - свежая, известные - нет
+    network.last.receive({ ty: "rs", rs: [{ o: "a", tt: "Первая", mnl: 5, pn: 4, s: 0 }, { o: "c", tt: "Новая", mnl: 1, pn: 1, s: 0 }, { o: "d", tt: "Ещё", mnl: 1, pn: 1, s: 0 }] });
+    expect(list.isFresh("d")).toBe(true);
+    expect(list.isFresh("a")).toBe(false);
+
+    // заново открыли экран: первый список после открытия никого не анимирует
+    list.close();
+    list.open();
+    network.last.receive({ ty: "rs", rs: [{ o: "a", tt: "Первая", mnl: 5, pn: 4, s: 0 }, { o: "z", tt: "Другая", mnl: 1, pn: 1, s: 0 }] });
+    expect(list.isFresh("z")).toBe(false);
+  });
+
   test("список приходит целиком, дальше обновляется событиями", async() => {
     const { network, list } = await setup();
     list.open();

@@ -718,6 +718,33 @@ describe("игра", () => {
     expect((game.ctx.nav.top!.params as { session: { roomId: string } }).session.roomId).toBe("r1");
   });
 
+  test("список комнат: новая комната появляется с анимацией (класс fresh), а остальные карточки при обновлениях списка - нет", async() => {
+    const { network, window, click, game } = await launch({ email: "a@b.c", password: "правильный" });
+    await tick(10);
+    const base = network.respond!;
+    network.respond = (packet, socket) => {
+      if(packet.ty == "acrl") socket.receive({ ty: "rs", rs: [{ o: "r1", tt: "Открытая", mnl: 1, mnp: 5, mxp: 8, pn: 3, s: 0, sr: [2, 9] }] });
+      else base(packet, socket);
+    };
+    click("Комнаты");
+    await tick(350);
+    const cards = () => [...window.content.querySelectorAll<HTMLElement>(".room")];
+    expect(cards()).toHaveLength(1);
+    expect(cards().some(card => card.classList.contains("fresh"))).toBe(false);
+
+    network.last.receive({ ty: "add", rr: { o: "r2", tt: "Свежая", mnl: 1, mnp: 5, mxp: 8, pn: 1, s: 0, sr: [2] } });
+    await tick(20);
+    const fresh = cards().filter(card => card.classList.contains("fresh"));
+    expect(cards()).toHaveLength(2);
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.textContent).toContain("Свежая");
+
+    network.last.receive({ ty: "rps", rps: { ro: "r1", pn: 4 } });          // сменилось число игроков: анимации нет ни у кого, кроме свежей
+    await tick(20);
+    expect(game.ctx.rooms.isFresh("r1")).toBe(false);
+    expect(cards().filter(card => card.classList.contains("fresh")).every(card => card.textContent!.includes("Свежая"))).toBe(true);
+  });
+
   test("комната с паролем: в которую уже входил, второй раз пароль не спрашивается; перестал подходить - спрашивается снова без упрёка", async() => {
     const { network, window, click, text, game } = await launch({ email: "a@b.c", password: "правильный" });
     await tick(10);
