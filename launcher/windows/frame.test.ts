@@ -6,6 +6,8 @@ let ui: typeof import("@common/ui");
 let WindowFrame: (props: Record<string, unknown>) => unknown;
 beforeAll(async() => {
   GlobalRegistrator.register();
+  // компоненты общие для тестов, а DOM у каждого файла свой: привязываем клики к текущему
+  (await import("solid-js/web")).delegateEvents(["click", "pointerdown"]);
   ui = await import("@common/ui");
   ({ WindowFrame } = await import("../ui/WindowFrame.tsrx") as never);
 });
@@ -38,7 +40,7 @@ describe("рамка окна лаунчера", () => {
     const { win, root, dispose } = frameOf(manager, popup);
     document.body.append(root);
     root.querySelector<HTMLElement>(".cx")!.click();
-    await new Promise(resolve => setTimeout(resolve, 10));
+    for(let i = 0; i < 50 && win.alive; i++) await new Promise(resolve => setTimeout(resolve, 10));
     expect(win.alive).toBe(false);
     dispose();
   });
