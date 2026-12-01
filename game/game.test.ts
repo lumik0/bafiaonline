@@ -45,7 +45,7 @@ async function launch(account?: Partial<Account>, respond: typeof server = serve
 
   const game = await startGame(
     { window, manager, storage, assets: new Assets(files, { createUrl: () => "blob:test" }), theme: new ThemeManager({ style: { setProperty() {}, removeProperty() {} } }), notifications, account: account as Account },
-    { createSocket: () => network.createSocket(), createBafiaSocket: () => ({ onopen: null, onmessage: null, onclose: null, onerror: null, send() {}, close() {} } as unknown as SocketLike), slowConnectionAfter: 50, spawnWorker: spawnInProcess }
+    { createSocket: () => network.createSocket(), createBafiaSocket: () => ({ onopen: null, onmessage: null, onclose: null, onerror: null, send() {}, close() {} } as unknown as SocketLike), slowConnectionAfter: 50, startupRetryPauses: [20], spawnWorker: spawnInProcess }
   );
   await tick(10);
   const text = () => window.content.textContent ?? "";
@@ -129,6 +129,20 @@ describe("игра", () => {
 
     expect(game.ctx.nav.top?.name).toBe("authorization");
     expect(text()).toContain("Неверный пароль");
+  });
+
+  test("сервер Мафии не ответил на вход при запуске: аккаунт сохранён, поэтому остаёмся на загрузке (не на экране входа) и входим сами, когда сервер заработает", async() => {
+    const { game, network, text } = await launch({ name: "Euaek", email: "a@b.c", password: "правильный" }, () => {});
+    await tick(10);
+    network.respond = server;                    // сервер оживёт после обрыва
+    network.last.drop();                         // вход оборвался: ответа не будет
+    await tick(60);
+    expect(game.ctx.nav.top?.name).toBe("loading");
+    expect(text()).not.toContain("Вход…");
+    expect(text()).toMatch(/Продолжаем попытки|Сервер не отвечает/);
+    await tick(1500);                            // переподключение и повтор входа
+    expect(game.ctx.nav.top?.name).toBe("menu");
+    expect(text()).toContain("Euaek");
   });
 
   test("без аккаунта: форма входа, после ввода пароля - меню", async() => {

@@ -70,6 +70,8 @@ import { PhotoPicker } from "./ui/dialogs/PhotoPicker.tsrx";
 import { GameRoot } from "./ui/GameRoot.tsrx";
 
 export interface StartOptions {
+  /** паузы между повторами входа по сохранённому аккаунту, мс (в тестах короче) */
+  startupRetryPauses?: number[]
   url?: string
   createSocket?: (url: string) => SocketLike
   /** сервер Бафии (необязательный): адрес и сокет - для тестов */
@@ -310,10 +312,11 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
   }
   const needsLogin = (action: () => void) => () => { if(!ban) return action(); void allowed().then(ok => { if(ok) action(); }); };
 
-  async function signIn(email: string, password: string): Promise<string | undefined> {
+  /** вход; `offline` - сервер не ответил (это не отказ: пароль мог быть верным), поэтому на экран входа из-за этого отправлять нельзя */
+  async function attemptSignIn(email: string, password: string): Promise<{ problem?: string, offline?: boolean }> {
     try {
       const result = await auth.signIn({ email, password });
-      if(isBan(result)) { await enterBanned(email, password, result); return undefined; }
+      if(isBan(result)) { await enterBanned(email, password, result); return {}; }
       ban = undefined;
       const problem = signInProblem(result);
       // вход прошёл: официальный сервер отвечает (если до этого сообщали, что нет, или так сказано другим, говорим, что всё работает)
@@ -322,16 +325,17 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
         nav.reset("menu");
         void ensureUsername().then(openInvite);
       }
-      return problem;
+      return { problem };
     } catch(error) {
       if(error instanceof ConnectionError || error instanceof RequestTimeoutError) {
         // соединение есть, а ответа на вход нет: сообщаем серверу Бафии, пусть остальные не ждут зря
         ctx.bafia.reportOfficial(false);
-        return "Нет связи с сервером. Попробуй ещё раз";
+        return { problem: "Нет связи с сервером Мафии. Если ты уже входил, профиль не потерян: попробуй ещё раз чуть позже", offline: true };
       }
-      return error instanceof Error ? error.message : String(error);
+      return { problem: error instanceof Error ? error.message : String(error) };
     }
   }
+  async function signIn(email: string, password: string): Promise<string | undefined> { return (await attemptSignIn(email, password)).problem; }
 
   const actions: MenuActions = {
     rooms: needsLogin(() => nav.push("rooms")), competitive: needsLogin(() => nav.push("competitive")), chat: needsLogin(() => nav.push("globalChat")), friends: needsLogin(() => nav.push("friends")),
@@ -529,6 +533,32 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
 
   // await client.wait("open", 30_000);
 
+  // вход по сохранённому аккаунту при запуске: если сервер Мафии не отвечает, остаёмся на экране загрузки и пробуем снова (паузы 4, 8, 15, 30 секунд);
+  // на экран входа отправляет только настоящий отказ (неверный пароль, бан), иначе игрок решит, что профиль потерян
+  const startupSignIn = async(email: string, password: string) => {
+    const pauses = options.startupRetryPauses ?? [4000, 8000, 15_000, 30_000];
+    for(let attempt = 0; ; attempt++) {
+      if(nav.top?.name != "loading") return;
+      if(client.connection.state != "open") {
+        stage = "slow";
+        showConnection();
+        await new Promise<void>(resolve => { const handle = client.on("open", () => { handle.remove(); resolve(); }); });
+        continue;
+      }
+      // пока известно, что сервер Мафии лежит, текст про это не заменяем на «Вход…»
+      if(!ctx.bafia.officialDown) setLoadingText("Вход…");
+      const result = await attemptSignIn(email, password);
+      if(!result.offline) {
+        if(result.problem) nav.replace("authorization", { email, error: result.problem });
+        return;
+      }
+      stage = "down";
+      setServerDown(true);
+      showConnection();
+      await new Promise<void>(resolve => setTimeout(resolve, pauses[Math.min(attempt, pauses.length - 1)]));
+    }
+  };
+
   client.once("open", async() => {
     clearTimeout(slow);
     clearTimeout(down);
@@ -537,9 +567,7 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
     failedAttempts = 0;
     const { account } = host;
     if(account?.email && account.password) {
-      setLoadingText("Вход…");
-      const problem = await signIn(account.email, account.password);
-      if(problem) nav.replace("authorization", { email: account.email, error: problem });
+      await startupSignIn(account.email, account.password);
     } else {
       nav.replace("authorization", { email: account?.email });
     }
