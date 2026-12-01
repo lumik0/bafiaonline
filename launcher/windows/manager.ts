@@ -186,13 +186,18 @@ export class WindowManager extends Events<WindowManagerEvents> {
 
   zIndex(window: WindowHandle) { return this.stack.indexOf(window) + (window.options.alwaysOnTop ? 1000 : 0); }
 
+  /** телефон: всплывающие окна рисуются компактно, как диалоги игры, а не как окна macOS */
+  get mobile() { return !!this.options.mobile; }
+
   open(options: WindowOptions = {}): WindowHandle {
     const viewport = this.viewport();
     const fullscreen = (!!this.options.mobile || !!options.fullscreen) && !options.popup;
     // обычное окно открывается в рабочей области над доком; развёрнутое и так прячет док
     const area = { width: viewport.width, height: viewport.height - (fullscreen ? 0 : this.options.reserveBottom?.() ?? 0) };
-    const width = Math.min(options.width ?? 500, area.width);
-    const height = Math.min(options.height ?? 400, area.height);
+    // на телефоне всплывающее окно не больше экрана и с полями по краям
+    const margin = this.options.mobile && options.popup ? 12 : 0;
+    const width = Math.min(options.width ?? 500, area.width - margin * 2);
+    const height = Math.min(options.height ?? 400, area.height - margin * 4);
 
     let x = options.x ?? 40 + (this.cascade % 8) * 28;
     let y = options.y ?? 40 + (this.cascade % 8) * 28;
