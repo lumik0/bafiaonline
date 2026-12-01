@@ -85,7 +85,7 @@ export async function startLauncher(root: HTMLElement, launchGame: GameLauncher,
   const openSettings = () => {
     const window = manager.open({
       title: "Настройки", icon: "🛠", popup: true, center: true,
-      width: 340, height: 430, resizable: false, minimizable: false, maximizable: false
+      width: 340, height: isMobile() ? 320 : 430, resizable: false, minimizable: false, maximizable: false
     });
     model.window?.lock();
     window.on("close", () => model.window?.unlock());

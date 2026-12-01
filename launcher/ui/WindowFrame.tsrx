@@ -61,7 +61,7 @@ export function WindowFrame({ win, manager }: { win: WindowHandle, manager: Wind
 				animation: var(--window-open, window-open .3s cubic-bezier(.11, .05, .22, .81));
 				transition: left .25s, top .25s, width .25s, height .25s, opacity .25s, transform .25s, border-radius .25s;
 			}
-			.frame.compact { border-radius: var(--dialog-radius, 10px); box-shadow: var(--dialog-shadow, 0 12px 40px rgba(0, 0, 0, .5)); }
+			.frame.compact { border-radius: var(--dialog-radius, 10px); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 			.frame.dragging { transition: none; }
 			.frame.maximized { border-radius: 0; border: none; }
 			.frame.inactive { box-shadow: 0 6px 24px rgba(0, 0, 0, .3); }
@@ -77,7 +77,7 @@ export function WindowFrame({ win, manager }: { win: WindowHandle, manager: Wind
 			.frame.inactive .title { opacity: .55; }
 			.title { font-size: var(--window-title-size, 12px); text-align: var(--window-title-align, center); padding: var(--window-title-padding, 0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
 
-			.titlebar.compact { display: flex; align-items: center; gap: 8px; height: auto; padding: var(--dialog-head-padding, 10px 12px 10px 16px); background: var(--dialog-head-bg, var(--header-bg)); color: var(--dialog-head-text, var(--header-text)); border-bottom: none; }
+			.titlebar.compact { display: flex; align-items: center; gap: 8px; height: auto; padding: var(--dialog-head-padding, 10px 12px 10px 16px); background: var(--window-title-bg); color: var(--window-title-text); border-bottom: 1px solid var(--window-border); }
 			.titlebar.compact .title { flex: 1; min-width: 0; text-align: var(--dialog-head-align, left); padding: 0; max-width: none; font-size: var(--dialog-title-size, 15px); font-weight: var(--dialog-title-weight, 600); letter-spacing: .3px; opacity: 1; }
 			.cx { flex: none; width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; border-radius: 50%; background: transparent; color: inherit; border: none; opacity: .8; }
 			.cx:hover, .cx:active { opacity: 1; background: rgba(128, 128, 128, .35); }

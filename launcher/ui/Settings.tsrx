@@ -31,6 +31,7 @@ export function Settings({ model, openTheme }: { model: LauncherModel, openTheme
 			.settings { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
 			.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; padding: 0 10px; border-radius: 8px; background: rgba(255, 255, 255, .08); font-size: 13px; }
 			.row input { zoom: 1.3; }
+			.row input[type="range"] { zoom: 1; flex: 1 1 0; min-width: 0; max-width: 45%; }
 		</style>
 		<div class="settings">
 			<div class="row">
