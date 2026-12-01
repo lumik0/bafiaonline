@@ -826,6 +826,54 @@ describe("игра", () => {
     expect((game.ctx.nav.top!.params as { session: { roomId: string } }).session.roomId).toBe("new1");
   });
 
+  test("сохранённые комнаты: сохранить текущую с паролем, вкладка «Сохранённые», создать сразу, выбрать для «Захостить», удалить", async() => {
+    const { network, window, click, text, game } = await launch({ email: "a@b.c", password: "правильный" });
+    await tick(10);
+    const base = network.respond!;
+    network.respond = (packet, socket) => {
+      if(packet.ty == "acrl") socket.receive({ ty: "rs", rs: [] });
+      else if(packet.ty == "rc") socket.receive({ ty: "rcd", rr: { o: "new1" } });
+      else base(packet, socket);
+    };
+    click("Комнаты");
+    await tick(350);
+    click("Создать комнату");
+    await tick(350);
+
+    const title = window.content.querySelector<HTMLInputElement>("input[type=text]")!;
+    title.value = "Моя комната";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    game.ctx.settings.update(settings => { settings.roomCreate.password = "секрет"; settings.roomCreate.minLevel = 4; });
+    await tick();
+
+    click("Сохранить");
+    await tick(20);
+    const field = window.content.querySelector<HTMLInputElement>("[role=dialog] input")!;
+    expect(field.value).toBe("Моя комната");                        // название по умолчанию - название комнаты
+    field.value = "Для друзей";
+    window.content.querySelector("[role=dialog] form")!.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await tick(20);
+    expect(game.ctx.settings.data.savedRooms.official).toHaveLength(1);
+    expect(game.ctx.settings.data.savedRooms.official[0]).toMatchObject({ name: "Для друзей", data: { title: "Моя комната", password: "секрет", minLevel: 4 } });
+    expect(game.ctx.settings.data.savedRooms.bafia).toHaveLength(0);
+
+    click("Сохранённые");
+    await tick();
+    expect(text()).toContain("Для друзей");
+    expect(text()).toContain("уровень 4+");
+    expect(text()).toContain("с паролем");
+
+    window.content.querySelector<HTMLElement>('button[aria-label="Использовать для кнопки «Захостить»"]')!.click();
+    await tick();
+    expect(game.ctx.settings.data.rehostSaved).toBe(game.ctx.settings.data.savedRooms.official[0]!.id);
+
+    game.ctx.settings.update(settings => { settings.roomCreate.title = "Другое"; settings.roomCreate.password = ""; });   // на экране уже другое, а «Создать сразу» берёт сохранённое
+    click("Создать сразу");
+    await tick(30);
+    expect(network.last.sent.find(packet => packet.ty == "rc")).toMatchObject({ rr: { tt: "Моя комната", pw: md5salt("секрет"), mnl: 4 } });
+    expect(game.ctx.nav.top?.name).toBe("room");
+  });
+
   test("комната: ожидание, игра, ход по роли, голосование за исключение, выход отписывает", async() => {
     const { network, window, click, text, game } = await launch({ email: "a@b.c", password: "правильный" });
     await tick(10);

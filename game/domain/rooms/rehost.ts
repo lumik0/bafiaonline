@@ -1,6 +1,7 @@
 import { md5salt } from "@common/utils/md5";
 import { openRoom } from "./enter";
 import { rememberRoomPassword } from "./passwords";
+import { rehostSettings } from "./saved";
 import { joinProblems } from "./rooms";
 import type { RoomItem } from "./room";
 import type { RoomSession } from "../room/session";
@@ -35,13 +36,13 @@ async function createCopy(ctx: GameContext, settings: Copy): Promise<void> {
 }
 
 /**
- * рехост из комнаты: выйти из этой комнаты и создать новую точно с теми настройками, что сохранены на экране создания комнаты
- * (`roomCreate`: название, число игроков, уровень, роли, пароль, VIP), а не как у прежней; пока идёт игра и ты в ней, нельзя
+ * рехост из комнаты: выйти из этой комнаты и создать новую точно с теми настройками, что выбраны для «Захостить» среди сохранённых комнат,
+ * а если выбора нет - что сохранены на экране создания комнаты (название, число игроков, уровень, роли, пароль, VIP), а не как у прежней; пока идёт игра и ты в ней, нельзя
  */
 export async function rehostRoom(ctx: GameContext, session: RoomSession): Promise<void> {
   if(session.replay) throw new Error("Это просмотр сохранённой игры");
   if(rehostBlocked(session)) throw new Error("Игра идёт: рехост сейчас недоступен");
-  const saved = ctx.settings.data.roomCreate;
+  const saved = rehostSettings(ctx.settings);
   ctx.bafia.track("feature:rehost");
   session.leave();
   // в официальной комнате шериф есть всегда и дополнительной ролью не выбирается, как на экране создания

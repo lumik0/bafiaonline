@@ -1,2 +1,2 @@
-export const versionNumber = "2.5.10";
+export const versionNumber = "2.5.11";
 export const version = `Beta ${versionNumber}`;

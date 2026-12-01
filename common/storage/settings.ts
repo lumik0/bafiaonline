@@ -83,6 +83,10 @@ export const defaultGameSettings = (mobile: boolean) => ({
   },
   /** последние настройки комнаты Бафии (экран создания сам кладёт сюда всё, что выбрано) */
   bafiaRoom: {} as Record<string, unknown>,
+  /** сохранённые комнаты (шаблоны экрана создания): отдельно для официальных комнат и для комнат Бафии; пароль хранится вместе с остальным, только на этом устройстве */
+  savedRooms: { official: [] as { id: string, name: string, at: number, data: Record<string, unknown> }[], bafia: [] as { id: string, name: string, at: number, data: Record<string, unknown> }[] },
+  /** какая сохранённая официальная комната нужна кнопке «Захостить» (id); пусто - последние настройки с экрана создания */
+  rehostSaved: "",
   roomCreate: {
     title: "",
     dayTime: 0,

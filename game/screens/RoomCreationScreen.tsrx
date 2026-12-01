@@ -3,6 +3,7 @@ import { PasswordInput } from "@common/ui/dialog/PasswordInput.tsrx";
 import { createSignal } from "@common/ui";
 import { openRoom } from "../domain/rooms/enter";
 import { rememberRoomPassword } from "../domain/rooms/passwords";
+import { exportSaved, importSaved, officialData, removeSaved, saveRoom, savedByName, savedList, SAVED_MAX, SAVED_NAME_MAX, setRehostSaved, type SavedRoom } from "../domain/rooms/saved";
 import { md5salt } from "@common/utils/md5";
 import { joinProblems } from "../domain/rooms/rooms";
 import { AppBar } from "../ui/AppBar.tsrx";
@@ -37,35 +38,58 @@ export function RoomCreationScreen({ ctx, bafia = false }: { ctx: GameContext, b
 	// комната Бафии: те же поля, но свои значения (не трогают настройки официальной), игроков до 50, вместо VIP - только для премиума
 	// настройки комнаты Бафии запоминаются: в следующий раз экран открывается с тем, что было выбрано
 	const stored = ctx.settings.data.bafiaRoom;
-	const load = <T,>(key: string, fallback: T): T => {
-		const value = stored[key];
-		return value !== null && value !== undefined && typeof value == typeof fallback && Array.isArray(value) == Array.isArray(fallback) ? value as T : fallback;
-	};
-	const [own, setOwn] = createSignal(load("own", { title: "", dayTime: 0, minPlayers: 12, maxPlayers: 16, minLevel: 1, selectedRoles: [6, 9, 11, 2, 5, 7, 8, 10], password: "", vip: false }));
-	// роли с числом (+/-): сколько игроков каждой роли; общий предел зависит от минимума игроков
-	const [counts, setCounts] = createSignal<Record<number, number>>(load("counts", { 9: 1, 11: 1, 2: 1, 3: 1, 5: 1, 7: 1, 10: 1 }));
-	const [timers, setTimers] = createSignal(Object.fromEntries(Object.entries(load("timers", { registration: 60, lover: 35, night: 30, day: 75, vote: 30 })).map(([key, value]) => [key, Math.min(150, value as number)])) as { registration: number, lover: number, night: number, day: number, vote: number });
-	const [calmFirstNight, setCalmFirstNight] = createSignal(load("calmFirstNight", false));
-	const [hideRoles, setHideRoles] = createSignal(load("hideRoles", false));
-	const [noLastWord, setNoLastWord] = createSignal(load("noLastWord", false));
-	const [blindVote, setBlindVote] = createSignal(load("blindVote", false));
-	const [bloodbath, setBloodbath] = createSignal(load("bloodbath", false));
-	const [killable, setKillable] = createSignal<number[]>(load("killable", [4, 6, 9, 11]));
-	const [blindMafia, setBlindMafia] = createSignal(load("blindMafia", false));
 	const KINDS = [{ id: 1, name: "Овощ" }, ...PEACEFUL];
 	const ALL_KINDS = KINDS.map(role => role.id);
-	const [peacefulKnow, setPeacefulKnow] = createSignal(load("peacefulKnow", false));
-	const [peacefulMatrix, setPeacefulMatrix] = createSignal<Record<number, number[]>>(load("peacefulMatrix", Object.fromEntries(ALL_KINDS.map(id => [id, []]))));
-	const [peacefulChat, setPeacefulChat] = createSignal(load("peacefulChat", false));
-	const [chatRoles, setChatRoles] = createSignal<number[]>(load("chatRoles", ALL_KINDS));
-	const [openKnow, setOpenKnow] = createSignal(load("openKnow", false));
-	const [know, setKnow] = createSignal<Record<number, number[]>>(load("know", { 4: [4, 6], 6: [], 9: [], 11: [] }));
-	const [preset, setPreset] = createSignal(load("preset", "classic"));
-	const [voteChat, setVoteChat] = createSignal(load("voteChat", false));
-	const [selfProtect, setSelfProtect] = createSignal(load("selfProtect", false));
+	/** все значения формы Бафии из записи (запомненные настройки или сохранённая комната); чего нет или не подходит по виду - значение по умолчанию */
+	const readBafia = (source: Record<string, unknown>) => {
+		const load = <T,>(key: string, fallback: T): T => {
+			const value = source[key];
+			return value !== null && value !== undefined && typeof value == typeof fallback && Array.isArray(value) == Array.isArray(fallback) ? value as T : fallback;
+		};
+		return {
+			own: load("own", { title: "", dayTime: 0, minPlayers: 12, maxPlayers: 16, minLevel: 1, selectedRoles: [6, 9, 11, 2, 5, 7, 8, 10], password: "", vip: false }),
+			// роли с числом (+/-): сколько игроков каждой роли; общий предел зависит от минимума игроков
+			counts: load<Record<number, number>>("counts", { 9: 1, 11: 1, 2: 1, 3: 1, 5: 1, 7: 1, 10: 1 }),
+			timers: Object.fromEntries(Object.entries(load("timers", { registration: 60, lover: 35, night: 30, day: 75, vote: 30 })).map(([key, value]) => [key, Math.min(150, value as number)])) as { registration: number, lover: number, night: number, day: number, vote: number },
+			calmFirstNight: load("calmFirstNight", false), hideRoles: load("hideRoles", false), noLastWord: load("noLastWord", false), blindVote: load("blindVote", false), bloodbath: load("bloodbath", false),
+			killable: load<number[]>("killable", [4, 6, 9, 11]), blindMafia: load("blindMafia", false), peacefulKnow: load("peacefulKnow", false),
+			peacefulMatrix: load<Record<number, number[]>>("peacefulMatrix", Object.fromEntries(ALL_KINDS.map(id => [id, []]))),
+			peacefulChat: load("peacefulChat", false), chatRoles: load<number[]>("chatRoles", ALL_KINDS), openKnow: load("openKnow", false),
+			know: load<Record<number, number[]>>("know", { 4: [4, 6], 6: [], 9: [], 11: [] }), preset: load("preset", "classic"), voteChat: load("voteChat", false), selfProtect: load("selfProtect", false)
+		};
+	};
+	const start = readBafia(stored);
+	const [own, setOwn] = createSignal(start.own);
+	const [counts, setCounts] = createSignal(start.counts);
+	const [timers, setTimers] = createSignal(start.timers);
+	const [calmFirstNight, setCalmFirstNight] = createSignal(start.calmFirstNight);
+	const [hideRoles, setHideRoles] = createSignal(start.hideRoles);
+	const [noLastWord, setNoLastWord] = createSignal(start.noLastWord);
+	const [blindVote, setBlindVote] = createSignal(start.blindVote);
+	const [bloodbath, setBloodbath] = createSignal(start.bloodbath);
+	const [killable, setKillable] = createSignal(start.killable);
+	const [blindMafia, setBlindMafia] = createSignal(start.blindMafia);
+	const [peacefulKnow, setPeacefulKnow] = createSignal(start.peacefulKnow);
+	const [peacefulMatrix, setPeacefulMatrix] = createSignal(start.peacefulMatrix);
+	const [peacefulChat, setPeacefulChat] = createSignal(start.peacefulChat);
+	const [chatRoles, setChatRoles] = createSignal(start.chatRoles);
+	const [openKnow, setOpenKnow] = createSignal(start.openKnow);
+	const [know, setKnow] = createSignal(start.know);
+	const [preset, setPreset] = createSignal(start.preset);
+	const [voteChat, setVoteChat] = createSignal(start.voteChat);
+	const [selfProtect, setSelfProtect] = createSignal(start.selfProtect);
+	/** всё, что выбрано в форме Бафии: так запоминаются настройки и сохраняются комнаты */
+	const snapshot = () => ({ own: own(), counts: counts(), blindVote: blindVote(), bloodbath: bloodbath(), killable: killable(), blindMafia: blindMafia(), peacefulKnow: peacefulKnow(), peacefulMatrix: peacefulMatrix(), peacefulChat: peacefulChat(), chatRoles: chatRoles(), openKnow: openKnow(), know: know(), preset: preset(), voteChat: voteChat(), selfProtect: selfProtect(), timers: timers(), calmFirstNight: calmFirstNight(), hideRoles: hideRoles(), noLastWord: noLastWord() });
+	/** подставить в форму Бафии сохранённую комнату */
+	const applyBafia = (source: Record<string, unknown>) => {
+		const next = readBafia(source);
+		setOwn(next.own); setCounts(next.counts); setTimers(next.timers); setCalmFirstNight(next.calmFirstNight); setHideRoles(next.hideRoles); setNoLastWord(next.noLastWord);
+		setBlindVote(next.blindVote); setBloodbath(next.bloodbath); setKillable(next.killable); setBlindMafia(next.blindMafia); setPeacefulKnow(next.peacefulKnow); setPeacefulMatrix(next.peacefulMatrix);
+		setPeacefulChat(next.peacefulChat); setChatRoles(next.chatRoles); setOpenKnow(next.openKnow); setKnow(next.know); setPreset(next.preset); setVoteChat(next.voteChat); setSelfProtect(next.selfProtect);
+	};
 	if(bafia) createEffect(() => {
-		const snapshot = { own: own(), counts: counts(), blindVote: blindVote(), bloodbath: bloodbath(), killable: killable(), blindMafia: blindMafia(), peacefulKnow: peacefulKnow(), peacefulMatrix: peacefulMatrix(), peacefulChat: peacefulChat(), chatRoles: chatRoles(), openKnow: openKnow(), know: know(), preset: preset(), voteChat: voteChat(), selfProtect: selfProtect(), timers: timers(), calmFirstNight: calmFirstNight(), hideRoles: hideRoles(), noLastWord: noLastWord() };
-		ctx.settings.update(settings => { settings.bafiaRoom = JSON.parse(JSON.stringify(snapshot)); });
+		const current = snapshot();
+		ctx.settings.update(settings => { settings.bafiaRoom = JSON.parse(JSON.stringify(current)); });
 	});
 	const official = fromEvents(ctx.settings, "change", () => ({ ...ctx.settings.data.roomCreate, selectedRoles: [...ctx.settings.data.roomCreate.selectedRoles] }));
 	const draft = () => bafia ? own() : official();
@@ -108,11 +132,11 @@ export function RoomCreationScreen({ ctx, bafia = false }: { ctx: GameContext, b
 	const setMin = (value: number) => { edit(data => { data.minPlayers = value; if(data.maxPlayers < value) data.maxPlayers = value; }); if(bafia) fitCounts(); };
 	const setMax = (value: number) => { edit(data => { data.maxPlayers = value; if(data.minPlayers > value) data.minPlayers = value; }); if(bafia) fitCounts(); };
 
-	const create = async () => {
+	const create = async (saved?: Record<string, unknown>) => {
 		if(pending()) return;
 		setPending(true);
 		try {
-			const data = bafia ? own() : ctx.settings.data.roomCreate;
+			const data = bafia ? own() : saved ? officialData(saved) : ctx.settings.data.roomCreate;
 			if(bafia) {
 				const made = await ctx.bafia.createRoom({
 					title: data.title.trim(), minPlayers: data.minPlayers, maxPlayers: data.maxPlayers, preset: preset(), voteChat: voteChat(), selfProtect: selfProtect(),
@@ -137,6 +161,71 @@ export function RoomCreationScreen({ ctx, bafia = false }: { ctx: GameContext, b
 			await ctx.dialogs.alert("Сервер не ответил. Попробуй ещё раз", { title: "Ошибка" });
 		}
 		setPending(false);
+	};
+
+	// --- сохранённые комнаты: отдельные списки для официальных комнат и для комнат Бафии ---
+	const kind = bafia ? "bafia" : "official";
+	const [tab, setTab] = createSignal<"new" | "saved">("new");
+	const saved = fromEvents(ctx.settings, "change", () => ({ items: [...savedList(ctx.settings, kind)], rehost: ctx.settings.data.rehostSaved }));
+	const toast = (title: string, text: string, tone: "success" | "info" | "warning" = "success") => ctx.host.notifications.show({ title, text, kind: tone, source: "Бафия" });
+
+	const saveCurrent = async () => {
+		const data = bafia ? JSON.parse(JSON.stringify(snapshot())) as Record<string, unknown> : { ...ctx.settings.data.roomCreate };
+		const name = (await ctx.dialogs.prompt({
+			title: "СОХРАНИТЬ КОМНАТУ", text: "Название в списке сохранённых. Пароль сохраняется вместе с настройками, только на этом устройстве.",
+			initial: draft().title.trim().slice(0, SAVED_NAME_MAX), placeholder: "Название", ok: "Сохранить", validate: value => value.trim() ? undefined : "Введи название"
+		}))?.trim();
+		if(!name) return;
+		if(savedByName(ctx.settings, kind, name) && !await ctx.dialogs.confirm(`Комната «${name}» уже сохранена. Заменить её?`, { title: "СОХРАНИТЬ", yes: "Заменить" })) return;
+		const result = saveRoom(ctx.settings, kind, name, data);
+		if(!result) return void await ctx.dialogs.alert(`Можно сохранить не больше ${SAVED_MAX} комнат: удали ненужные.`, { title: "СОХРАНИТЬ" });
+		ctx.bafia.track("feature:roomSave");
+		toast(result.replaced ? "Комната заменена" : "Комната сохранена", `«${name}» - во вкладке «Сохранённые»`);
+	};
+	/** подставить сохранённую комнату в форму и показать её, чтобы изменить */
+	const openSaved = (item: SavedRoom) => {
+		if(bafia) applyBafia(item.data);
+		else ctx.settings.update(settings => { settings.roomCreate = officialData(item.data); });
+		setTab("new");
+	};
+	const createSaved = (item: SavedRoom) => {
+		if(bafia) { applyBafia(item.data); void create(); }
+		else void create(item.data);
+	};
+	const dropSaved = async (item: SavedRoom) => {
+		if(await ctx.dialogs.confirm(`Удалить сохранённую комнату «${item.name}»?`, { title: "УДАЛИТЬ", yes: "Удалить" })) removeSaved(ctx.settings, kind, item.id);
+	};
+	const download = (name: string, text: string) => {
+		const link = document.createElement("a");
+		link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+		link.download = name;
+		link.click();
+		URL.revokeObjectURL(link.href);
+	};
+	const pickFile = () => {
+		const input = document.createElement("input");
+		input.type = "file";
+		input.accept = "application/json";
+		input.onchange = async () => {
+			const file = input.files?.[0];
+			if(!file) return;
+			const result = importSaved(ctx.settings, await file.text());
+			if("error" in result) await ctx.dialogs.alert(result.error, { title: "ИМПОРТ" });
+			else toast("Импорт", result.added ? `Добавлено комнат: ${result.added}` : "В файле нет комнат", result.added ? "success" : "info");
+		};
+		input.click();
+	};
+	/** строка под названием сохранённой комнаты: что в ней */
+	const describe = (item: SavedRoom) => {
+		if(bafia) {
+			const room = (item.data.own ?? {}) as { minPlayers?: number, maxPlayers?: number, password?: string, vip?: boolean };
+			const players = room.minPlayers == room.maxPlayers ? String(room.maxPlayers) : room.minPlayers + "-" + room.maxPlayers;
+			return [PRESETS.find(entry => entry.id == item.data.preset)?.name ?? "Классика", "игроков " + players, room.vip ? "премиум" : "", room.password ? "с паролем" : ""].filter(Boolean).join(" · ");
+		}
+		const room = officialData(item.data);
+		const players = room.minPlayers == room.maxPlayers ? String(room.maxPlayers) : room.minPlayers + "-" + room.maxPlayers;
+		const roles = withoutSheriff(room.selectedRoles).length;
+		return [`игроков ${players}`, `уровень ${room.minLevel}+`, roles ? `ролей +${roles}` : "", room.vip ? "VIP" : "", room.password ? "с паролем" : ""].filter(Boolean).join(" · ");
 	};
 
 	/** короткая сводка для нижней панели: что получится */
@@ -187,12 +276,33 @@ export function RoomCreationScreen({ ctx, bafia = false }: { ctx: GameContext, b
 			.counter { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 			.counter button { padding: 2px 10px; font-size: 16px; border-radius: 8px; }
 			.counter b { min-width: 16px; text-align: center; }
+.tabs { flex: none; display: flex; gap: 6px; padding: 8px 12px 0; }
+			.tab { flex: 1; padding: 8px; font-size: 14px; opacity: .65; }
+			.tab.on { opacity: 1; font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
+			.saved { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 15px; background: var(--surface); color: var(--text-dark); }
+			.saved .name { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+			.saved .name button { padding: 0 6px; font-size: 18px; line-height: 1.4; background: transparent; opacity: .55; }
+			.saved .name button.on { opacity: 1; color: #e0a800; }
+			.saved .sub { font-size: 12px; opacity: .7; }
+			.saved .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+			.saved .actions button { padding: 8px 14px; font-size: 14px; border-radius: 10px; }
+			.saved .actions .go { flex: 1; font-weight: 700; }
+			.tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; opacity: .85; }
+			.tools button { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+			.empty { padding: 28px 14px; text-align: center; opacity: .7; font-size: 14px; line-height: 1.4; white-space: pre-line; }
+			.bar button.save { padding: 10px 14px; font-weight: 600; background: rgba(255, 255, 255, .16); }
 			.bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--header-bg); color: var(--header-text); }
 			.bar .summary { flex: 1; min-width: 0; font-size: 12px; opacity: .9; line-height: 1.3; }
 			.bar button { flex: none; padding: 10px 22px; font-size: 15px; font-weight: 700; border-radius: 12px; }
 		</style>
 		<div class="page">
-			<AppBar title={bafia ? "Комната Бафии" : "Создание комнаты"} onBack={() => ctx.nav.pop()} />
+<AppBar title={bafia ? "Комната Бафии" : "Создание комнаты"} onBack={() => ctx.nav.pop()} />
+			<div class="tabs">
+				<button class={tab() == "new" ? "tab on" : "tab"} onClick={() => setTab("new")}>{"Новая"}</button>
+				<button class={tab() == "saved" ? "tab on" : "tab"} onClick={() => setTab("saved")}>{"Сохранённые" + (saved().items.length ? " (" + saved().items.length + ")" : "")}</button>
+			</div>
+			@if (tab() == "new") {
+			<>
 			<div class="form">
 				<div class="card">
 					<div class="field">
@@ -330,10 +440,44 @@ export function RoomCreationScreen({ ctx, bafia = false }: { ctx: GameContext, b
 				</div>
 				}
 			</div>
-			<div class="bar">
+<div class="bar">
 				<span class="summary">{summary()}</span>
-				<button class="create" disabled={pending()} onClick={create}>{pending() ? "Создаём…" : "Создать"}</button>
+				<button class="save" onClick={() => void saveCurrent()}>{"💾 Сохранить"}</button>
+				<button class="create" disabled={pending()} onClick={() => void create()}>{pending() ? "Создаём…" : "Создать"}</button>
 			</div>
+			</>
+			} @else {
+				<div class="form">
+					<div class="tools">
+						<span>{bafia ? "Комнаты Бафии" : "Официальные комнаты"}</span>
+						<span>
+							<button onClick={() => download(bafia ? "bafia-rooms.json" : "mafia-rooms.json", exportSaved(ctx.settings))} disabled={!saved().items.length}>{"Экспорт"}</button>{" "}
+							<button onClick={pickFile}>{"Импорт"}</button>
+						</span>
+					</div>
+					@for (const item of saved().items) {
+						<div class="saved">
+							<div class="name">
+								<span>{item.name}</span>
+								@if (!bafia) {
+									<button class={saved().rehost == item.id ? "on" : ""} title="Использовать для кнопки «Захостить»" aria-label="Использовать для кнопки «Захостить»" aria-pressed={saved().rehost == item.id} onClick={() => setRehostSaved(ctx.settings, item.id)}>{saved().rehost == item.id ? "★" : "☆"}</button>
+								}
+							</div>
+							<div class="sub">{describe(item)}</div>
+							<div class="actions">
+								<button class="go" disabled={pending()} onClick={() => createSaved(item)}>{"Создать сразу"}</button>
+								<button onClick={() => openSaved(item)}>{"Изменить"}</button>
+								<button onClick={() => void dropSaved(item)}>{"Удалить"}</button>
+							</div>
+						</div>
+					} @empty {
+						<div class="empty">{"Пока ничего нет.\nНастрой комнату на вкладке «Новая» и нажми «Сохранить»: она появится здесь, и её можно будет создать одним нажатием."}</div>
+					}
+					@if (!bafia && saved().items.length) {
+						<div class="sub">{"★ - эта комната создаётся кнопкой «Захостить» в комнате. Без звёздочки берутся последние настройки с вкладки «Новая»."}</div>
+					}
+				</div>
+			}
 		</div>
 	</>
 }
