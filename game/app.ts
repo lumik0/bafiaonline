@@ -228,13 +228,16 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
   client.on("malformed", (text, error) => log("warn", "ПАКЕТ НЕ ПОДОШЁЛ", String(error), text.slice(0, 3000)));
   // почему рвётся связь: код закрытия и сколько прожило соединение (видно в журнале, его можно приложить к обращению)
   const journal = new NetJournal();
+  // возврат из фона (iPhone и телефоны усыпляют вкладку) - не обрыв: соединение закрываем сами
+  let foregroundReset = false;
   client.on("open", () => journal.add("сокет открыт"));
   client.on("close", willReconnect => {
     const info = client.connection.lastClose;
-    journal.add(`сокет закрыт: ${info ? `код ${info.code ?? "?"}, прожил ${Math.round(info.aliveMs / 1000)} с` : "сброс по тишине или не успел открыться"}${willReconnect ? "" : ", насовсем"}`);
+    if(foregroundReset) journal.add("возврат из фона: соединение открыто заново");
+    else journal.add(`сокет закрыт: ${info ? `код ${info.code ?? "?"}, прожил ${Math.round(info.aliveMs / 1000)} с` : "сброс по тишине или не успел открыться"}${willReconnect ? "" : ", насовсем"}`);
     log("warn", "СОЕДИНЕНИЕ ЗАКРЫТО", willReconnect ? "переподключаюсь" : "насовсем", info ? `код ${info.code ?? "?"}${info.reason ? " (" + info.reason + ")" : ""}, прожило ${Math.round(info.aliveMs / 1000)} с` : "без события закрытия (сброс по тишине или не успело открыться)");
-    // частые обрывы подряд - отдельный отчёт на сервер Бафии
-    if(journal.recent("сокет закрыт", 5 * 60_000) >= 3) void reportNet("closes", "Частые обрывы связи: 3 и больше за 5 минут");
+    // частые обрывы подряд - отдельный отчёт на сервер Бафии; возврат из фона и закрытие насовсем (выход) не в счёт
+    if(!foregroundReset && willReconnect && journal.recent("сокет закрыт", 5 * 60_000) >= 3) void reportNet("closes", "Частые обрывы связи: 3 и больше за 5 минут");
   });
   client.on("traffic", ({ direction, name, data }) => log("info", direction == "in" ? "←" : "→", name, data));
 
@@ -488,7 +491,7 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
   };
   auth.keepSubscription = () => !!activeSession();
   // вернулись на вкладку после долгого фона: сокет мог тихо умереть, поэтому открываем соединение заново, пока вне игры
-  const foreground = new ForegroundWatch({ document, window, busy: () => !!activeSession(), reconnect: () => monitor.quietReconnect(() => client.connection.reset()) });
+  const foreground = new ForegroundWatch({ document, window, busy: () => !!activeSession(), reconnect: () => monitor.quietReconnect(() => { foregroundReset = true; try { client.connection.reset(); } finally { foregroundReset = false; } }) });
   foreground.start();
   ctx.rooms.isActive = () => nav.top?.name == "rooms";
   auth.on("signedIn", (_account, reconnected) => {

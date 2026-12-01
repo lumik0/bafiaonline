@@ -113,7 +113,12 @@ export const effects: readonly { id: string, label: string, /** не показ�
   { id: "foxes", label: "Лисята" },
   { id: "sweets", label: "Клубника и шоколад" },
   { id: "xmas", label: "Ёлочки и мандарины" },
-  { id: "spiders", label: "Паутины и пауки" }
+  { id: "spiders", label: "Паутины и пауки" },
+  { id: "cars", label: "Машинки" },
+  { id: "tigers", label: "Тигры" },
+  { id: "crowns", label: "Короны" },
+  { id: "moon", label: "Луна" },
+  { id: "vice", label: "Вайс-Сити (GTA 6)" }
 ];
 
 export type EffectId = string;

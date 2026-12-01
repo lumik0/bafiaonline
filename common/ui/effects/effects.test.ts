@@ -42,5 +42,10 @@ describe("эффекты поверх интерфейса", () => {
     expect(text("spiders").value).toContain("🕷");
     expect(text("spiders").value).toContain("🕸");
     expect(text("smoke").html).toContain("puff");
+    expect(text("moon").value).toContain("🌕");
+    expect(text("vice").value).toContain("🌴");
+    expect(text("crowns").value).toContain("👑");
+    expect(/[🚗🚕🚙🏎🚓]/u.test(text("cars").value)).toBe(true);
+    expect(/[🐯🐅]/u.test(text("tigers").value)).toBe(true);
   });
 });

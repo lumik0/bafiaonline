@@ -28,7 +28,7 @@ export function EffectsLayer({ theme }: { theme: ThemeManager }) @{
 		@if (effect() == "spiders") {
 			<Spiders light={isMobile()} />
 		}
-		@if (effect() == "stars" || effect() == "foxes" || effect() == "sweets" || effect() == "xmas") {
+		@if (effect() == "stars" || effect() == "foxes" || effect() == "sweets" || effect() == "xmas" || effect() == "cars" || effect() == "tigers" || effect() == "crowns" || effect() == "moon" || effect() == "vice") {
 			<Particles set={effect()} light={isMobile()} />
 		}
 	</>
