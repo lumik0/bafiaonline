@@ -218,7 +218,8 @@ export class WindowManager extends Events<WindowManagerEvents> {
   }
 
   focus(window: WindowHandle) {
-    if(!window.alive || window.closing) return;
+    // заблокированное окно (под ним открыто окно-диалог) наверх не поднимается: иначе тап по затемнению прятал бы диалог под ним
+    if(!window.alive || window.closing || window.locked) return;
     const wasMinimized = window.minimized;
     if(wasMinimized) window.mode = window.restoreBounds || window.fullscreen ? "maximized" : "normal";
 

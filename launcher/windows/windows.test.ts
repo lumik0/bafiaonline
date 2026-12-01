@@ -40,6 +40,19 @@ describe("WindowManager", () => {
     expect(a.minimized).toBe(false);
   });
 
+  test("заблокированное окно (под ним диалог) не поднимается по тапу: диалог остаётся сверху", () => {
+    const manager = create({ mobile: true });
+    const launcher = manager.open({ title: "Лаунчер" });
+    const dialog = manager.open({ title: "Настройки", popup: true, center: true });
+    launcher.lock();
+    launcher.focus();
+    expect(manager.active).toBe(dialog);
+    expect(manager.zIndex(dialog)).toBeGreaterThan(manager.zIndex(launcher));
+    launcher.unlock();
+    launcher.focus();
+    expect(manager.active).toBe(launcher);
+  });
+
   test("фокус меняет только z-порядок, а список окон остаётся в порядке открытия (иначе перерисовка перезапускает анимации)", () => {
     const manager = create();
     const a = manager.open();
