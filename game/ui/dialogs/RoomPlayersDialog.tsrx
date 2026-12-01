@@ -47,7 +47,7 @@ export function RoomPlayersDialog({ ctx, room, close }: { ctx: GameContext, room
 			} @else {
 				@for (const player of players()!) {
 					<div class="player">
-						<div onClick={() => ctx.openProfile(player.playerObjectId ?? "")}><Avatar photo={() => player.photo ?? ""} gif={() => gifAvatar(player.playerObjectId)} assets={ctx.assets} size={30} /></div>
+						<div onClick={() => ctx.openProfile(player.playerObjectId ?? "")}><Avatar photo={() => player.photo ?? ""} gif={() => gifAvatar(player.playerObjectId)} ring={() => ctx.sexes.ring(player.playerObjectId)} assets={ctx.assets} size={30} /></div>
 						<span class="name" data-keep>{player.username ?? ""}<Marks bafia={ctx.bafia} nick={() => player.username ?? ""} />{withBafia(player.playerObjectId) ? <span class="bmark"><BafiaIcon url={friendIcon} size={16} /></span> : null}{friendIds().has(player.playerObjectId ?? "") ? <img class="friend" src={friendIcon} alt="" title="Друг" /> : null}</span>
 						<span class="alive" style={{ color: player.alive ? "#186400" : "#940000" }}>{player.alive ? "Жив" : "Умер"}</span>
 					</div>

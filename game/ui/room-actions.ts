@@ -30,13 +30,33 @@ export async function waitForRoom(ctx: GameContext, text: string, match: (room: 
   if(result != "cancelled") await enterRoom(ctx, result.id, result.hasPassword, password, replace);
 }
 
+/** комната, которую можно считать рехостом старой: другая комната с тем же создателем или тем же названием */
+export const isRehostOf = (oldRoom: { id: string, title: string, creator?: string }) => (room: RoomItem) =>
+  room.id != oldRoom.id && ((!!oldRoom.creator && room.creator == oldRoom.creator) || room.title.trim().toLowerCase() == oldRoom.title.trim().toLowerCase());
+
 /**
  * ждать новую комнату хоста после конца игры: выходим из этой комнаты, открываем список и ждём комнату того же создателя
  * (а если создатель неизвестен - с тем же названием); уже созданная, ждущая игроков комната тоже подойдёт, кроме этой самой
  */
 export async function waitForHostRoom(ctx: GameContext, oldRoom: { id: string, title: string, creator?: string }): Promise<void> {
-  const same = (room: RoomItem) => room.id != oldRoom.id && ((!!oldRoom.creator && room.creator == oldRoom.creator) || room.title.trim().toLowerCase() == oldRoom.title.trim().toLowerCase());
+  const same = isRehostOf(oldRoom);
   ctx.nav.replace("rooms");
   // новая комната встаёт на место списка, а не поверх него: «назад» после нескольких игр подряд не листает старые экраны
   await waitForRoom(ctx, "Ждём, пока хост создаст новую комнату", same, room => same(room) && room.status == 0, "", true);
+}
+
+/**
+ * из списка комнат: ждать, пока уже играющую комнату перезапустят (рехост), и зайти в новую с тем же названием;
+ * у новой может быть пароль: если у этой он был, спрашиваем его заранее
+ */
+export async function waitForRehost(ctx: GameContext, oldRoom: RoomItem): Promise<void> {
+  let password = "";
+  if(oldRoom.hasPassword) {
+    const typed = await ctx.dialogs.prompt({ title: "ПАРОЛЬ КОМНАТЫ", text: "Если у новой комнаты будет такой же пароль, введи его, и игра зайдёт сама. Если пароль другой или его нет, оставь поле пустым.", placeholder: "Пароль (необязательно)", secret: true, ok: "Ждать", cancel: "Назад" });
+    if(typed === undefined) return;
+    password = typed.trim();
+  }
+  ctx.bafia.track("feature:wait-rehost");
+  const same = isRehostOf({ id: oldRoom.id, title: oldRoom.title, creator: oldRoom.creator });
+  await waitForRoom(ctx, `Ждём, пока комнату «${oldRoom.title}» создадут заново`, same, room => same(room) && room.status == 0, password);
 }

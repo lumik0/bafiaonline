@@ -8,7 +8,7 @@ import { bafiaRoomProblems, openBafiaRoom } from "../domain/rooms/bafia-open";
 import { statusColor, statusText } from "../domain/rooms/room";
 import type { BafiaRoomInfo } from "@common/bafia/protocol";
 import { titleMatches } from "../domain/rooms/title";
-import { waitForRoom } from "../ui/room-actions";
+import { waitForRehost, waitForRoom } from "../ui/room-actions";
 import { Icon } from "../ui/Icon.tsrx";
 import { AppBar } from "../ui/AppBar.tsrx";
 import { RoomFilterDialog } from "../ui/dialogs/RoomFilterDialog.tsrx";
@@ -78,14 +78,18 @@ export function RoomsScreen({ ctx }: { ctx: GameContext }) @{
 
 	const showPlayers = (room: RoomItem) => void ctx.dialogs.manager.open({ title: "ИГРОКИ В КОМНАТЕ", render: (close) => RoomPlayersDialog({ ctx, room, close }) });
 
-	/** меню комнаты (правый клик или долгое нажатие): пункты добавляют моды, например официальный */
+	/** меню комнаты (правый клик или долгое нажатие): свои пункты и пункты модов, например официального */
 	const showMenu = async (room: RoomItem, event: Event) => {
 		event.preventDefault();
 		const data = roomMenuData(room);
 		const entries = await ctx.mods.menuItems("room", data);
-		if(!entries.length) return;
-		const choice = await ctx.dialogs.choose(event, { title: room.title || "Комната", labels: entries.map(entry => entry.label) });
-		if(choice !== undefined) ctx.mods.selectMenu(entries[choice]!, "room", data);
+		// у комнаты, где уже идёт игра, можно дождаться её рехоста; в свою играющую комнату рехоста ждать незачем
+		const own = room.status >= 2 && room.myStatus == 2 ? [{ label: "Зайти, когда комнату рехостнут", run: () => void waitForRehost(ctx, room) }] : [];
+		if(!own.length && !entries.length) return;
+		const choice = await ctx.dialogs.choose(event, { title: room.title || "Комната", labels: [...own.map(item => item.label), ...entries.map(entry => entry.label)] });
+		if(choice === undefined) return;
+		if(choice < own.length) own[choice]!.run();
+		else ctx.mods.selectMenu(entries[choice - own.length]!, "room", data);
 	};
 
 	<>

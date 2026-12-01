@@ -573,6 +573,20 @@ describe("Bafia", () => {
     bafia.dispose();
   });
 
+  test("ответ на обращение: событие feedbackNews приходит один раз на статус и не приходит для «отправлено» или уже увиденного", async() => {
+    const { bafia } = setup();
+    const news: number[][] = [];
+    bafia.on("feedbackNews", items => news.push(items.map(item => item.id)));
+    await tick(); await tick();
+    expect(news).toEqual([[1]]);
+    await bafia.refreshFeedback();
+    expect(news).toEqual([[1]]);
+    bafia.markFeedbackSeen();
+    await bafia.refreshFeedback();
+    expect(news).toEqual([[1]]);
+    bafia.dispose();
+  });
+
   test("без согласия работает только «кто играет» (ник, id, партии, id видимых игроков); с согласием добавляются ники других, гифки и история ников", async() => {
     const { bafia, user, log, server, data } = setup();
     // ключ создаётся сам, но пока игрок не назван, на сервер ничего не уходит

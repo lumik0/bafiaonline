@@ -10,7 +10,7 @@ import { CheckBadge } from "./CheckBadge.tsrx";
 import { keepFocus } from "./keep-focus";
 
 /** игроки в чате: рамка над сообщениями, ники столбцами; ник - упоминание */
-export function PlayersPanel({ users, myName, hideName, assets, mention, profile, inBafia, badgeColor, avatar, bafia }: {
+export function PlayersPanel({ users, myName, hideName, assets, mention, profile, inBafia, badgeColor, avatar, bafia, sexRing }: {
 	users: () => ChatUser[], myName: () => string, hideName: () => boolean, assets: Assets,
 	mention: (username: string) => void, profile: (playerObjectId: string) => void
 	/** играет ли этот игрок в Бафии (по данным сервера Бафии, если включён) */
@@ -20,7 +20,9 @@ export function PlayersPanel({ users, myName, hideName, assets, mention, profile
 	/** адрес gif-аватарки игрока с премиумом */
 	avatar?: (playerObjectId: string) => string | undefined,
 	/** сервер Бафии: значки «Позор» и «БАН» */
-	bafia?: Bafia
+	bafia?: Bafia,
+	/** рамка фото по полу (если включена в настройках) */
+	sexRing?: (playerObjectId: string) => string | undefined
 }) @{
 	// на телефоне при открытой клавиатуре список сжимается в одну строку, чтобы были видны сообщения
 	const typing = useKeyboardOpen();
@@ -38,7 +40,7 @@ export function PlayersPanel({ users, myName, hideName, assets, mention, profile
 		<div class={typing() ? "players small" : "players"}>
 			@for (const user of users()) {
 				<div class="player">
-					<div class="grow" onClick={() => profile(user.playerObjectId ?? "")}><Avatar photo={() => user.photo ?? ""} gif={() => avatar?.(user.playerObjectId ?? "")} ring={() => avatarFrame(bafia?.look(user.playerObjectId ?? ""), photoRing(user.decorations))} hat={() => bafia?.look(user.playerObjectId ?? "")?.hat == "santa"} assets={assets} size={25} /></div>
+					<div class="grow" onClick={() => profile(user.playerObjectId ?? "")}><Avatar photo={() => user.photo ?? ""} gif={() => avatar?.(user.playerObjectId ?? "")} ring={() => avatarFrame(bafia?.look(user.playerObjectId ?? ""), photoRing(user.decorations) ?? sexRing?.(user.playerObjectId ?? ""))} hat={() => bafia?.look(user.playerObjectId ?? "")?.hat == "santa"} assets={assets} size={25} /></div>
 					<span class={hideName() && user.username == myName() ? "nick blur" : "nick"} data-keep style={nickStyle(user.decorations)} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={() => mention(user.username)}>{user.username}<span class="vip">{user.vip ?? ""}</span>{inBafia?.(user.playerObjectId ?? "") || bafia?.special(user.username) ? <CheckBadge color={badgeColor?.(user.playerObjectId ?? "") ?? "var(--accent)"} fire={!!bafia?.special(user.username)} title={bafia?.special(user.username) ? bafia.special(user.username)![0]!.toUpperCase() + bafia.special(user.username)!.slice(1) : badgeColor?.(user.playerObjectId ?? "") ? "Играет в Бафии, премиум" : "Играет в Бафии"} /> : null}<Marks bafia={bafia} nick={() => user.username} /></span>
 				</div>
 			}

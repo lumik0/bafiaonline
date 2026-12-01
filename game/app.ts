@@ -45,6 +45,7 @@ import { filterDocument } from "./domain/rooms/filter";
 import { joinProblems, RoomsList } from "./domain/rooms/rooms";
 import { DocumentStore } from "./domain/store";
 import { ProfileService, usernameProblems } from "./domain/profile";
+import { SexBook } from "./domain/sex-book";
 import { SettingsStore } from "./domain/settings";
 import { User } from "./domain/user";
 import type { Routes } from "./routes";
@@ -189,11 +190,13 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
   applyLowPower();
   settings.on("change", applyLowPower);
   const badgeTip = new BadgeTip({ settings });
+  const profile = new ProfileService(client, user, host.storage.accounts);
   const ctx: GameContext = {
     host, client, auth, user, nav, dialogs, settings, mods,
     badgeTip,
     bafia: new Bafia({ settings, user, url: bafiaUrls, createSocket: options.createBafiaSocket }),
-    profile: new ProfileService(client, user, host.storage.accounts),
+    profile,
+    sexes: new SexBook({ settings, loadProfile: id => profile.loadProfile(id) }),
     friends: new Friends(client),
     rooms: new RoomsList(client),
     roomFilter, history,
@@ -370,6 +373,15 @@ export async function startGame(host: GameHost, options: StartOptions = {}): Pro
       send: async reply => { const result = await ctx.bafia.sendFeedback("reply", reply, target); return "ok" in result ? undefined : feedbackProblems[result.error]; }
     }
   }));
+  // ответ на обращение из «Идей и багов»: плашка при заходе, нажатие открывает экран
+  ctx.bafia.on("feedbackNews", items => {
+    const answered = items.filter(item => item.status == "answered").length;
+    host.notifications.show({
+      key: "bafia-feedback", title: answered ? "Ответ на твоё обращение" : "Обращение разобрано", kind: "info", timeout: 30_000,
+      text: answered ? (answered == 1 ? "Администратор ответил в «Идеях и багах»" : `Администратор ответил на обращения: ${answered}`) + " - нажми, чтобы открыть" : "Администратор отметил обращение как разобранное - нажми, чтобы открыть",
+      action: () => { if(nav.top?.name != "feedback") nav.push("feedback"); }
+    });
+  });
   // новая оболочка приложения (Android): баннер со ссылкой на apk; игра внутри обновляется сама, это нужно редко
   if(isNativeApp() && appPlatform() == "android") void (async() => {
     const info = await App.getInfo().catch(() => undefined);

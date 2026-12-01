@@ -825,7 +825,7 @@ export function newKey(): string {
  * сервер Бафии для окна игры. Всегда работает «кто играет» и значок премиума (твой ник и id, число партий, id видимых игроков),
  * остальное (ники других игроков, гифки, игры, аватарки) - только с согласием в настройках
  */
-export class Bafia extends Events<{ change: () => void, notice: (text: string, reply?: ReplyTarget) => void, official: () => void, invite: (invite: { room: string, title: string, password?: string }) => void }> {
+export class Bafia extends Events<{ change: () => void, notice: (text: string, reply?: ReplyTarget) => void, /** на обращения пришёл ответ или они разобраны, а игрок этого ещё не видел (один раз за запуск) */ feedbackNews: (items: FeedbackItem[]) => void, official: () => void, invite: (invite: { room: string, title: string, password?: string }) => void }> {
   private link?: BafiaLink;
   /** гифки из сообщений: скачиваются сразу, живут в памяти 5 минут */
   readonly images = new GifCache();
@@ -1300,6 +1300,7 @@ export class Bafia extends Events<{ change: () => void, notice: (text: string, r
 
   private feedbackItems: FeedbackItem[] = [];
   private feedbackLoaded = false;
+  private announced = new Set<string>();
 
   get feedback(): readonly FeedbackItem[] { return this.feedbackItems; }
 
@@ -1312,7 +1313,14 @@ export class Bafia extends Events<{ change: () => void, notice: (text: string, r
   /** обновляет список обращений с сервера; без связи остаётся прежний */
   async refreshFeedback(): Promise<readonly FeedbackItem[]> {
     const items = await this.link?.myFeedback();
-    if(items) { this.feedbackItems = items; this.emit("change"); }
+    if(items) {
+      this.feedbackItems = items;
+      this.emit("change");
+      // плашка про новый статус - один раз на статус за запуск, пока игрок не открыл экран
+      const seen = this.deps.settings.data.bafia.feedbackSeen ?? {};
+      const fresh = items.filter(item => item.status != "sent" && seen[String(item.id)] != item.status && !this.announced.has(`${item.id}:${item.status}`));
+      if(fresh.length) { for(const item of fresh) this.announced.add(`${item.id}:${item.status}`); this.emit("feedbackNews", fresh); }
+    }
     return this.feedbackItems;
   }
 

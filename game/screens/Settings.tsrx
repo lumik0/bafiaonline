@@ -27,7 +27,7 @@ export function Settings({ ctx }: { ctx: GameContext }) @{
 	const [pendingZoom, setPendingZoom] = createSignal<number | undefined>(undefined);
 	const zoomRange = isMobile() ? { min: .5, max: 1.6 } : { min: .3, max: 1.5 };
 
-	const flag = (key: "showYouDiedMessage" | "clearMessages" | "saveHistory" | "skyAnimation" | "animateChatAvatars", value: boolean) => ctx.settings.update(settings => { settings.game[key] = value; });
+	const flag = (key: "showYouDiedMessage" | "clearMessages" | "saveHistory" | "skyAnimation" | "animateChatAvatars" | "sexFrames", value: boolean) => ctx.settings.update(settings => { settings.game[key] = value; });
 
 	// пол из профиля (в дашборде его нет)
 	const [sex, setSex] = createSignal<number | undefined>(undefined);
@@ -328,6 +328,9 @@ export function Settings({ ctx }: { ctx: GameContext }) @{
 							</SettingRow>
 							<SettingRow label="GIF-аватарки в чате" hint="Анимация аватарок в чате и списках; на слабом телефоне может лагать">
 								<Toggle label="Играть GIF-аватарки в чате" checked={data().game.animateChatAvatars === true} onChange={(value) => flag("animateChatAvatars", value)} />
+							</SettingRow>
+							<SettingRow label="Рамка по полу" hint="Синяя рамка у фото мужчин, красная у женщин, как раньше. Пол подгружается из профиля, у рамок из украшений и премиума приоритет">
+								<Toggle label="Рамка вокруг фото по полу" checked={data().game.sexFrames === true} onChange={(value) => flag("sexFrames", value)} />
 							</SettingRow>
 						</SettingGroup>
 						<SettingGroup title="ИСТОРИЯ">

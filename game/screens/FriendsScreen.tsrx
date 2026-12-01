@@ -102,7 +102,7 @@ export function FriendsScreen({ ctx }: { ctx: GameContext }) @{
 					@for (const item of items()) {
 						<div class="item" onClick={() => open(item)}>
 							<div class="photo" onClick={(event) => { event.stopPropagation(); openProfile(item); }}>
-								<Avatar photo={() => item.photo ?? ""} ring={() => photoRing(item.decorations)} assets={ctx.assets} size={42} />
+								<Avatar photo={() => item.photo ?? ""} ring={() => photoRing(item.decorations) ?? ctx.sexes.ring(item.playerObjectId)} assets={ctx.assets} size={42} />
 								<div class={item.isOnline ? "online on" : "online"}></div>
 							</div>
 							<div class="info">

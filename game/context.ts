@@ -10,6 +10,7 @@ import type { GameHost } from "@launcher/game";
 import type { Auth } from "./domain/auth";
 import type { Friends } from "./domain/friends";
 import type { ProfileService } from "./domain/profile";
+import type { SexBook } from "./domain/sex-book";
 import type { RoomsList } from "./domain/rooms/rooms";
 import type { RoomFilter } from "./domain/rooms/filter";
 import type { HistoryFile } from "./domain/history";
@@ -30,6 +31,8 @@ export interface GameContext {
   settings: SettingsStore
   profile: ProfileService
   friends: Friends
+  /** пол игроков для рамок вокруг фото (если включено в настройках) */
+  sexes: SexBook
   /** подключение к списку комнат; экран «Комнаты» открывает и закрывает его сам */
   rooms: RoomsList
   roomFilter: DocumentStore<RoomFilter>

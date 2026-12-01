@@ -223,7 +223,7 @@ export function RoomScreen({ ctx, session }: { ctx: GameContext, session: RoomSe
 								<button class="start" disabled={!canExtend()} title="Добавить 10 секунд к ожиданию" onClick={() => void extend()}>{"+10 сек"}</button>
 							</div>
 						}
-						<PlayersPanel users={lobby} myName={myName} hideName={hideName} assets={ctx.assets} mention={mention} profile={(id: string) => ctx.openProfile(id)} inBafia={(id: string) => bafiaOnline().has(id)} badgeColor={(id: string) => { bafiaPremium(); return ctx.bafia.premiumColor(id); }} avatar={(id: string) => { bafiaPremium(); return ctx.bafia.avatar(id, true); }} bafia={ctx.bafia} />
+						<PlayersPanel users={lobby} myName={myName} hideName={hideName} assets={ctx.assets} mention={mention} profile={(id: string) => ctx.openProfile(id)} inBafia={(id: string) => bafiaOnline().has(id)} badgeColor={(id: string) => { bafiaPremium(); return ctx.bafia.premiumColor(id); }} avatar={(id: string) => { bafiaPremium(); return ctx.bafia.avatar(id, true); }} bafia={ctx.bafia} sexRing={(id: string) => ctx.sexes.ring(id)} />
 						<div class="chatbox"><ChatView ctx={ctx} bafia={ctx.bafia} entries={entries} myName={myName} hideName={hideName} assets={ctx.assets} send={sendMessage} onAvatar={(id: string) => ctx.openProfile(id)} controller={controller} expand={expand} nickPrefix={nickPrefix} readonly={session.replay} externalInput={isMobile()} /></div>
 					</div>
 				</div>
