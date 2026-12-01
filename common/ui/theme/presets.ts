@@ -107,7 +107,13 @@ export const effects: readonly { id: string, label: string, /** не показ�
   { id: "none", label: "Без эффектов" },
   { id: "halloween", label: "Хэллоуин" },
   { id: "newyear", label: "Новый год" },
-  { id: "tomjerry", label: "Том и Джерри" }
+  { id: "tomjerry", label: "Том и Джерри" },
+  { id: "stars", label: "Звёздочки и мишки" },
+  { id: "smoke", label: "Дым" },
+  { id: "foxes", label: "Лисята" },
+  { id: "sweets", label: "Клубника и шоколад" },
+  { id: "xmas", label: "Ёлочки и мандарины" },
+  { id: "spiders", label: "Паутины и пауки" }
 ];
 
 export type EffectId = string;

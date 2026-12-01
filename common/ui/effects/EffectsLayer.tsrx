@@ -4,6 +4,9 @@ import type { ThemeManager } from "@common/ui/theme";
 import { Halloween } from "./Halloween.tsrx";
 import { NewYear } from "./NewYear.tsrx";
 import { TomJerry } from "./TomJerry.tsrx";
+import { Particles } from "./Particles.tsrx";
+import { Smoke } from "./Smoke.tsrx";
+import { Spiders } from "./Spiders.tsrx";
 
 /** эффект выбранной темы поверх всего интерфейса; не перехватывает нажатия */
 export function EffectsLayer({ theme }: { theme: ThemeManager }) @{
@@ -18,6 +21,15 @@ export function EffectsLayer({ theme }: { theme: ThemeManager }) @{
 		}
 		@if (effect() == "tomjerry") {
 			<TomJerry light={isMobile()} />
+		}
+		@if (effect() == "smoke") {
+			<Smoke light={isMobile()} />
+		}
+		@if (effect() == "spiders") {
+			<Spiders light={isMobile()} />
+		}
+		@if (effect() == "stars" || effect() == "foxes" || effect() == "sweets" || effect() == "xmas") {
+			<Particles set={effect()} light={isMobile()} />
 		}
 	</>
 }
